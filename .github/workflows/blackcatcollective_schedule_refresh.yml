@@ -1,0 +1,38 @@
+name: Refresh Trio build schedule
+
+# Renew the existing schedule during quiet periods without committing to main.
+# Use the request event so a no-update cancellation still refreshes the schedule.
+on:
+  workflow_run:
+    workflows: ['Weekly Trio build check']
+    branches: [main]
+    types: [requested]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  refresh:
+    if: >-
+      github.repository == 'blackcatcollective/Trio' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.workflow_run.event == 'schedule' ||
+       github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refresh only an active schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/blackcatcollective_trio_weekly.yml"
+          state=$(gh api "$endpoint" --jq '.state')
+          if [[ "$state" != active ]]; then
+            echo "Leaving the build workflow unchanged ($state)."
+            exit 0
+          fi
+          gh api --method PUT "$endpoint/enable"
+          echo "Refreshed the Trio build schedule."
